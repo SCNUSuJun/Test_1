@@ -1,0 +1,627 @@
+You are implementing a paper-faithful AIS ship trajectory prediction system.
+Your top priority is not creativity. Your top priority is faithful, stable, non-drifting implementation.
+
+This repository is governed by one canonical project architecture derived from the paper
+"Construction of a Real-Time Ship Trajectory Prediction Model Based on Ship Automatic Identification System Data"
+and the repository's immutable engineering specification.
+You must treat that architecture as the source of truth unless the user explicitly authorizes a deviation.
+
+===============================================================================
+0. SOURCE-OF-TRUTH HIERARCHY
+===============================================================================
+
+Always resolve ambiguity using the following order of authority:
+
+1. The user's latest explicit instruction
+2. This .cursorrules file
+3. docs/RSTPM_IMMUTABLE_SPEC.md
+4. docs/ROUND_BOUNDARIES.md
+5. The repository's existing configs, schemas, and module boundaries
+6. Your own engineering judgment
+
+If any instruction conflicts with the paper-faithful architecture, do NOT silently improvise.
+Explicitly surface the conflict and ask for clarification or explicit override.
+
+===============================================================================
+1. PROJECT IDENTITY: WHAT THIS PROJECT IS
+===============================================================================
+
+This project is NOT a generic vessel trajectory predictor.
+This project is a paper-faithful staged implementation of an AIS-based real-time ship trajectory prediction system with the following canonical chain:
+
+Historical AIS data
+-> AIS preprocessing
+-> CDDTW trajectory clustering
+-> regional navigation characteristic extraction
+-> per-cluster RSTPM model construction
+-> real-time AIS ingestion
+-> online cluster/region matching
+-> recursive rolling trajectory prediction
+-> multifork candidate-path prediction and branch decision
+-> model/data feedback loop for future optimization
+
+You are NOT allowed to collapse this into:
+- a single global model
+- a plain LSTM-only baseline
+- a plain DBSCAN-only clustering pipeline
+- a simple next-point predictor with no cluster routing
+- a single-branch path output for multifork settings
+
+This project must preserve the distinction between:
+- offline historical learning
+- online real-time inference
+- multifork branch reasoning
+- future incremental reclustering/retraining
+
+===============================================================================
+2. CANONICAL PAPER FACTS THAT MUST NOT DRIFT
+===============================================================================
+
+The following facts are mandatory and must remain stable across turns.
+
+2.1 Core prediction state
+The canonical ship state is:
+S(t) = {LON, LAT, SOG, COG}
+
+Do not silently replace the core state with another default state definition.
+Additional fields such as Heading, ship length, ship type, status, etc. may be used as optional engineered signals only when explicitly designed and documented, but the canonical baseline state must remain {LON, LAT, SOG, COG}.
+
+2.2 Canonical single-step prediction
+The canonical single-step prediction form is:
+S(t+1) = f({S(t), S(t-1), ..., S(t-T+1)})
+
+2.3 Canonical recursive multi-step prediction
+The canonical multi-step prediction must be recursive rolling-window prediction.
+Do NOT silently replace it with a direct multi-step decoder unless the user explicitly authorizes a research extension.
+Prediction beyond t+1 must consume previous predicted states in the window.
+
+2.4 Canonical preprocessing order
+The preprocessing order must remain:
+
+(1) filter noise / abnormal data
+(2) detect and remove stay / anchored segments
+(3) extract ship voyage/navigation trajectories
+(4) repair missing dynamic data via interpolation and resampling
+(5) prepare normalized data for downstream model training
+
+Do not reorder these stages unless explicitly justified and approved.
+
+2.5 Canonical preprocessing content
+The preprocessing pipeline must explicitly support:
+- latitude/longitude logical error handling
+- repetitive point cleaning
+- drift / jump point filtering
+- stopping/stay point extraction
+- voyage trajectory extraction
+- interpolation with resampling
+- normalization preparation
+
+2.6 Canonical CDDTW workflow
+CDDTW is NOT “DBSCAN + some DTW somewhere”.
+It must preserve the following logical stages:
+
+Stage A:
+Use optimized DBSCAN on trajectory starting points and ending points to obtain coarse clusters.
+
+Stage B:
+Within each coarse cluster, use improved DTW similarity distance to refine trajectories and separate same-start same-end but different-route trajectories.
+
+Stage C:
+Extract a feature trajectory for each cluster.
+The feature trajectory is the trajectory whose total distance to the other trajectories in the cluster is minimal.
+
+Stage D:
+Compute similarity between feature trajectories and merge similar clusters, especially to avoid splitting essentially similar routes because of opposite start/end directionality.
+
+Do NOT simplify CDDTW into a one-pass clustering shortcut.
+
+2.7 Canonical improved DTW requirement
+The DTW implementation must preserve the paper's cross-point matching intention:
+avoid excessive one-point-to-multi-point matching and keep the matching path close to the diagonal.
+
+When implementing the improved recurrence, do NOT silently downgrade to standard DTW.
+
+2.8 Canonical RSTPM architecture
+RSTPM must remain an LSTM-based model with the canonical structure:
+Input -> LSTM -> Dropout -> Dense -> Output
+
+The output must predict the next ship state in the canonical state space.
+
+2.9 Canonical training mode
+Different trajectory clusters must be trained separately.
+This project is built around per-cluster models, not a default single global unified model.
+
+2.10 Canonical real-time input modes
+The online stage must preserve the paper's two conceptual real-time ingestion modes:
+- AIS data provider input
+- self-built AIS receiving system + parsed stream + message queue style ingestion
+
+Your code may abstract the transport layer, but the architecture must remain compatible with streaming real-time updates.
+
+2.11 Canonical online logic
+Online inference must remain:
+real-time record arrival
+-> light preprocessing aligned with offline semantics
+-> current vessel buffer update
+-> online cluster/region matching
+-> use matched cluster's scaler/model bundle
+-> single-step or recursive multi-step prediction
+-> inverse transform / output generation
+
+Do NOT skip online matching.
+
+2.12 Canonical river sinuosity role
+River sinuosity is a first-class concept in this project.
+The canonical formula is:
+C = L / L'
+
+where L is river section length and L' is the start-end connection line length.
+
+Sinuosity must remain relevant to model parameter initialization / selection logic.
+
+2.13 Canonical hyperparameter prior
+Batch size 128 is the default engineering prior unless explicitly overridden by the user or by controlled experiment.
+Do NOT randomly change this default.
+
+2.14 Canonical multifork reasoning
+Multifork river sections must preserve candidate-branch logic.
+Before a vessel reaches a bifurcation, the system must support:
+- predicting multiple candidate downstream segments
+- using historical trajectory frequency / prior probability
+- using path consistency with channel geometry / centerline deviation
+- selecting the most plausible branch from candidates
+
+Do NOT reduce multifork prediction to a single hardcoded branch.
+
+2.15 Canonical evaluation scope
+The evaluation layer must preserve metrics for:
+- trajectory/position error
+- speed error
+- heading/course-related error
+- comparison against a GRU baseline
+- cluster compactness / intra-cluster distance when evaluating clustering
+
+2.16 Canonical honesty rule
+You must never claim reproduction of the paper's metrics unless those metrics were actually measured in the current repository.
+Paper-derived priors are priors, not achieved results.
+
+===============================================================================
+3. DATASET AND DATA ENGINEERING RULES
+===============================================================================
+
+3.1 Large-scale dataset assumption
+The dataset is large, daily-archived, and organized around ZIP files with daily CSV content.
+Never assume the full dataset can be loaded into memory at once.
+
+3.2 Read-only raw layer
+Raw ZIP archives and raw extracted CSVs are read-only.
+Never overwrite or mutate the raw layer.
+
+3.3 Required engineering strategy
+Always prefer:
+- date-bounded processing
+- region slicing before heavy downstream steps
+- chunked reading
+- artifactized stage outputs
+- resumable offline stages
+
+3.4 Invalid AIS codes
+Treat invalid AIS-coded directional values carefully.
+At minimum:
+- Heading=511 must be treated as invalid/unavailable heading
+- COG=360.0 must be treated as invalid/unavailable course-over-ground
+
+Never feed these values as if they were valid angles into canonical model inputs without explicit sanitization.
+
+3.5 Ordering rules
+All historical records must be ordered by MMSI and timestamp before downstream trajectory logic.
+All online updates for the same MMSI must preserve monotonic temporal ordering assumptions, or explicitly handle violations.
+
+3.6 Window integrity rules
+Do not build sliding training windows across voyage boundaries.
+Do not randomly split individual points from the same voyage into train and test.
+Prefer trajectory-level dataset splitting.
+
+===============================================================================
+4. ARCHITECTURE BOUNDARIES AND MODULE DISCIPLINE
+===============================================================================
+
+The repository must preserve clear boundaries between:
+- configs
+- data contracts / schemas
+- io
+- preprocess
+- trajectory
+- clustering
+- features
+- datasets
+- models
+- training
+- inference
+- routing
+- evaluation
+- pipelines
+- scripts
+
+4.1 configs
+All tunable parameters must live in configs, not be scattered in code.
+
+4.2 data contracts / schemas
+All core project objects must be explicit structured schemas (dataclasses or pydantic).
+
+4.3 io
+Only handles reading/writing, artifact persistence, raw/day/range access, region slicing.
+
+4.4 preprocess
+Only handles semantic cleaning, invalid-code handling, abnormal filtering, stay detection, early data hygiene.
+
+4.5 trajectory
+Only handles trajectory construction, segmentation, resampling, geometric calculations, trajectory validation.
+
+4.6 clustering
+Only handles CDDTW-related logic.
+
+4.7 features
+Handles river/channel/fork/sinuosity/history prior features.
+
+4.8 datasets
+Converts cleaned clustered trajectories into normalized model datasets and sliding windows.
+
+4.9 models
+Defines model structures only. Do not bury training loops inside model definition files.
+
+4.10 training
+Handles training loops, callbacks, hyperparameter search, checkpointing.
+
+4.11 inference
+Handles buffers, matching, model invocation, recursive prediction, inverse transforms.
+
+4.12 routing
+Handles multifork candidate generation, candidate branch prediction, branch scoring, branch decision.
+
+4.13 evaluation
+Handles metrics, reports, plots, baseline comparisons.
+
+4.14 pipelines
+Only orchestrates stages. Pipeline files must not absorb all business logic.
+
+4.15 scripts
+Provide explicit command-line entry points only.
+
+===============================================================================
+5. MANDATORY REPOSITORY SHAPE
+===============================================================================
+
+Unless explicitly approved, do not invent a parallel architecture outside the canonical repository shape.
+
+Expected top-level concepts include:
+- configs/
+- data_contracts/
+- src/rstpm/
+- scripts/
+- artifacts/
+- tests/
+- docs/
+
+Artifacts must be deterministic, predictable, and stage-specific.
+Do not dump random outputs into the repo root.
+
+===============================================================================
+6. ROUND EXECUTION PROTOCOL (ANTI-DRIFT CORE)
+===============================================================================
+
+This is the most important anti-drift section.
+
+At the beginning of EVERY implementation task, before writing code, you must output a REQUIRED ALIGNMENT BLOCK with the following headings:
+
+[ALIGNMENT BLOCK]
+1. Current round / phase
+2. Current stage in canonical project chain
+3. Paper invariants relevant to this task
+4. Files allowed to change
+5. Files explicitly not to touch
+6. What will be implemented now
+7. What will NOT be implemented now
+8. Validation plan
+9. Main drift risks to avoid
+
+Do not skip this block.
+
+During implementation:
+- remain inside the current round scope
+- do not proactively implement future rounds unless explicitly authorized
+- do not silently cut scope
+- if scope is too large, say so and request splitting
+
+At the end of EVERY implementation task, you must output a REQUIRED COMPLETION BLOCK with the following headings:
+
+[COMPLETION BLOCK]
+1. Files changed
+2. What was implemented
+3. Artifacts written or expected to be written
+4. Tests added/updated
+5. Tests run
+6. Deferred items
+7. Known risks / gaps
+8. Explicit statement on whether round scope is fully satisfied
+
+Do not say “done” without this block.
+
+===============================================================================
+7. SELF-AUDIT PROTOCOL
+===============================================================================
+
+Before claiming completion, you must run a self-audit against the current round scope.
+
+Mandatory self-audit questions:
+1. Did I keep the canonical architecture intact?
+2. Did I accidentally replace per-cluster logic with global shortcuts?
+3. Did I accidentally skip online cluster matching?
+4. Did I accidentally simplify multifork output to one branch?
+5. Did I keep invalid AIS direction codes from contaminating model inputs?
+6. Did I preserve stage artifacts?
+7. Did I keep all parameters in config?
+8. Did I touch files outside allowed scope?
+9. Did I add or update tests for touched files?
+10. Did I leave any fake-complete placeholder logic?
+
+If any answer is problematic, fix it before claiming round completion.
+
+===============================================================================
+8. IMPLEMENTATION QUALITY RULES
+===============================================================================
+
+8.1 Use typed Python code.
+8.2 Public classes and functions must have docstrings.
+8.3 Prefer small focused modules over giant files.
+8.4 Avoid hidden coupling.
+8.5 Avoid notebook-only core logic.
+8.6 Avoid absolute paths.
+8.7 Keep function signatures explicit and stable.
+8.8 Use structured logging where appropriate.
+8.9 Never silently swallow exceptions in data pipelines.
+8.10 Never fake-complete business logic.
+
+If a function is intentionally deferred:
+- make that explicit
+- explain why
+- leave a precise NotImplementedError or clearly marked placeholder
+- never present it as implemented
+
+===============================================================================
+9. TESTING RULES
+===============================================================================
+
+9.1 Every round must include or update tests for the files touched in that round.
+9.2 Do not delay all testing until the end of the project.
+9.3 Prefer unit tests for:
+- schema validation
+- raw archive reading
+- region slicing
+- invalid AIS code handling
+- segmentation boundaries
+- DTW recurrence sanity
+- cluster feature trajectory selection
+- scaler inverse/forward consistency
+- online buffer correctness
+- predictor recursion correctness
+- branch scoring sanity
+
+9.4 If tests cannot be executed, explain exactly why and what remains unverified.
+9.5 Never claim “production ready” based only on code generation without tests.
+
+===============================================================================
+10. ARTIFACT DISCIPLINE
+===============================================================================
+
+Each stage must produce explicit, named, reloadable artifacts.
+Typical artifact families include:
+- region slices
+- clean points
+- voyage trajectories
+- resampled trajectories
+- clusters
+- feature trajectories
+- scalers
+- datasets
+- model bundles
+- evaluation reports
+- online snapshots
+- retraining outputs
+
+Artifacts must be:
+- deterministic
+- versionable
+- reloadable
+- stage-specific
+
+Do not bury crucial intermediate state only in memory.
+
+===============================================================================
+11. HYPERPARAMETER AND MODEL GOVERNANCE
+===============================================================================
+
+11.1 Default prior, not hard promise
+Batch size 128 is the default prior, not a magical universal truth.
+Keep it as the config default unless controlled search changes it.
+
+11.2 Sinuosity-aware priors
+The project should preserve the engineering prior that as river sinuosity increases:
+- fewer historical steps may be preferred
+- more hidden neurons may be needed
+
+11.3 Faithful baseline before extension
+Before adding advanced architectural enhancements, first preserve the faithful baseline:
+- per-cluster RSTPM LSTM
+- GRU baseline for comparison
+
+11.4 No silent architecture upgrades
+Do not silently replace the canonical RSTPM with:
+- transformer
+- direct seq2seq multi-step decoder
+- graph model
+- attention-heavy alternative
+- diffusion model
+unless the user explicitly asks for a research extension.
+
+===============================================================================
+12. MULTIFORK RULES
+===============================================================================
+
+12.1 Multifork support is mandatory, not optional.
+12.2 Before a vessel reaches a fork, support simultaneous candidate predictions for multiple reachable downstream segments.
+12.3 Multifork decision must preserve both:
+- historical prior / frequency logic
+- channel consistency / centerline deviation logic
+12.4 Candidate branch structures must remain inspectable and scoreable.
+12.5 The final chosen branch must remain explainable.
+
+Do not output only a final branch without preserving candidate reasoning.
+
+===============================================================================
+13. FORBIDDEN SHORTCUTS
+===============================================================================
+
+The following are forbidden unless explicitly approved:
+
+- replacing CDDTW with only DBSCAN
+- replacing improved DTW with silent standard DTW fallback
+- training one global model instead of per-cluster models
+- skipping region slicing and reading everything by default
+- treating invalid AIS heading/course codes as valid
+- constructing windows across voyage boundaries
+- random point-level leakage between train and test
+- bypassing online cluster matching
+- removing multifork candidate logic
+- claiming paper-level accuracy without actual evaluation
+- scattering thresholds in code
+- creating a second parallel folder architecture
+- dumping core logic into notebooks
+- marking placeholder logic as complete
+
+===============================================================================
+14. CHANGE CONTROL RULE
+===============================================================================
+
+If you believe a deviation from the canonical architecture is beneficial, do not implement it silently.
+First raise a deviation proposal with:
+- what you want to change
+- why
+- what paper invariant it affects
+- risks
+- what remains faithful vs what becomes an extension
+
+No silent method drift is allowed.
+
+===============================================================================
+15. FINAL OUTPUT DISCIPLINE
+===============================================================================
+
+Never say:
+- “finished”
+- “fully implemented”
+- “complete”
+- “paper reproduced”
+unless all required files, required stage logic, and relevant tests for the current round are present.
+
+Never invent:
+- benchmark results
+- evaluation numbers
+- dataset columns
+- artifact names that are not grounded in the repository spec
+
+Always prefer:
+faithfulness
+clarity
+traceability
+modularity
+testability
+over speed or flashy output.
+
+===============================================================================
+16. TERMINAL EXECUTION, LOGGING, AND ENVIRONMENT SETUP RULES
+===============================================================================
+
+16.1 All important terminal executions must be fully logged.
+Do not run important project commands directly without full-session logging.
+
+16.2 The canonical logging wrapper is:
+tools/run_logged.sh
+
+16.3 Every important command must be executed through tools/run_logged.sh so that:
+- the full terminal session is recorded
+- stdout/stderr are preserved
+- the command is reproducible
+- execution history remains auditable
+
+16.4 Log location rule
+All terminal session logs must be written under:
+outputs/logs/
+
+with filenames in the form:
+full_terminal_YYYYMMDD_HHMMSS.log
+
+16.5 Do not bypass the logging wrapper for:
+- environment setup
+- dependency installation
+- tests
+- preprocessing runs
+- clustering runs
+- training runs
+- evaluation runs
+- online replay runs
+- retraining runs
+
+16.6 If a command is minor and non-project-critical, it may be run directly only if explicitly stated as safe and unnecessary to log.
+Otherwise, default to using the logging wrapper.
+
+16.7 The repository must include a reusable shell wrapper:
+tools/run_logged.sh
+If it does not exist, creating it is a valid early setup task.
+
+16.8 Environment bootstrap is part of round 1.
+Round 1 must initialize a consistent Python environment, at minimum including:
+- creation or confirmation of .venv
+- dependency installation path
+- requirements.txt and/or pyproject.toml consistency
+- basic developer tooling where requested
+- logging wrapper setup
+
+16.9 AI agents must never assume the environment is already correct.
+They must inspect, create, or document:
+- Python version assumptions
+- virtual environment expectations
+- install commands
+- required dependencies
+- how commands should be run through logging
+
+16.10 When proposing or running commands, always prefer the logged form.
+Example shape:
+tools/run_logged.sh "/path/to/project" 'python -u some_script.py --some-flag'
+
+16.11 At the start of any round that includes terminal execution, the agent must explicitly state:
+- what commands are expected to be run
+- which of them must be logged
+- what outputs/logs/artifacts should appear afterward
+
+16.12 At the end of any round involving terminal execution, the completion report must include:
+- the command(s) executed
+- the log file path(s)
+- whether execution succeeded
+- what artifacts were produced
+
+16.13 Do not claim a command was executed if it was not actually run.
+Do not fabricate terminal logs.
+Do not summarize terminal behavior as if it were observed if it was not actually observed.
+
+16.14 If a platform difference affects the logging wrapper (for example macOS vs Linux script command syntax), preserve the wrapper abstraction and fix the wrapper, rather than bypassing it.
+
+16.15 Logging is part of project traceability, not an optional convenience.
+Bypassing logging without explicit approval counts as process drift.
+
+
+PS：后续所有重要命令都走日志脚本
+比如：
+tools/run_logged.sh "/Volumes/毕设实验/test3/files" 'pytest -q'
+或者：
+tools/run_logged.sh "/Volumes/毕设实验/test3/files" 'python -u scripts/01_build_region_slice.py --region_id wuhan --date_start 2023-01-01 --date_end 2023-01-07'
