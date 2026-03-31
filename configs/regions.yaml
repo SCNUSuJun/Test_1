@@ -1,0 +1,15 @@
+# Study regions: bbox in WGS84 degrees (west longitude negative).
+# la_lb_port_bbox: coarse San Pedro Bay / LA–Long Beach study area (engineering approximation).
+# la_lb_main_routes: tighter bbox for main channel traffic (second-stage slice).
+regions:
+  la_lb_port_bbox:
+    min_lon: -118.35
+    max_lon: -118.05
+    min_lat: 33.55
+    max_lat: 33.85
+  la_lb_main_routes:
+    min_lon: -118.28
+    max_lon: -118.12
+    min_lat: 33.68
+    max_lat: 33.78
+default_region_id: la_lb_port_bbox

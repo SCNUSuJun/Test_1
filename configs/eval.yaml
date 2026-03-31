@@ -1,0 +1,4 @@
+enabled: true
+eval:
+  device: cpu
+notes: "Trajectory metrics, GRU baseline comparison (Round 3)"

@@ -1,0 +1,31 @@
+# Round 3 RSTPM / GRU (per-cluster)
+enabled: true
+
+# Dataset / sinuosity priors for window length and hidden size (Round 2 uses these as hints only)
+dataset:
+  # Default window/hidden when sinuosity-based suggestion unavailable
+  default_window_length: 12
+  default_hidden_size: 64
+
+sinuosity_priors:
+  # Paper-aligned: low sinuosity -> longer history window, smaller hidden;
+  # high sinuosity -> shorter window, larger hidden (piecewise + linear blend between thresholds).
+  low_threshold: 1.05
+  high_threshold: 1.35
+  low_window: 16
+  high_window: 8
+  low_hidden: 48
+  high_hidden: 96
+
+rstpm:
+  input_dim: 4
+  hidden_size: 64
+  num_layers: 1
+  dropout: 0.2
+gru:
+  input_dim: 4
+  hidden_size: 64
+  num_layers: 1
+  dropout: 0.2
+
+notes: "Per-cluster RSTPM (LSTM) and GRU baseline; hidden/window priors from sinuosity_priors."

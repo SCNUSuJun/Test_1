@@ -1,0 +1,43 @@
+# Round 2 — CDDTW clustering chain (see docs/ROUND_BOUNDARIES.md §4)
+enabled: true
+
+# Ball-Tree / DBSCAN on OD features (start_lon, start_lat, end_lon, end_lat) in degrees
+od_dbscan:
+  eps: 0.001
+  min_samples: 5
+  ball_tree_leaf_size: 40
+  metric: euclidean
+  # Optional grid scan for diagnostics (eps × min_samples); empty list skips
+  scan_eps_candidates: []
+  scan_min_samples_candidates: []
+
+# Pairwise improved DTW limits (large clusters: subsample or warn)
+dtw:
+  max_points_per_trajectory: 500
+  max_trajectories_per_coarse_cluster: 80
+  feature_weights:
+    lon: 1.0
+    lat: 1.0
+    sog: 0.01
+    cog: 0.01
+
+# Intra-coarse refinement: precomputed distance matrix + agglomerative cut
+refinement:
+  linkage: average
+  distance_threshold: null  # if null, derive from quantile of pairwise distances
+  distance_quantile: 0.35
+
+# Merge feature trajectories across fine clusters
+merge:
+  feature_distance_threshold: null  # if null, use quantile of pairwise feature DTW
+  feature_distance_quantile: 0.4
+  merge_reverse_direction: true
+
+# Dataset windows (also referenced from model.yaml dataset section)
+dataset:
+  window_length: 12
+  window_stride: 1
+  train_fraction: 0.7
+  val_fraction: 0.15
+  test_fraction: 0.15
+  random_seed: 42

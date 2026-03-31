@@ -1,0 +1,55 @@
+# Raw AIS layout: daily ZIP archives, each containing one or more CSV files.
+paths:
+  # Override with env AIS_DATA_ROOT or CLI --raw_root
+  raw_data_root: ""
+  # Glob relative to raw_data_root, e.g. "**/*.zip" or "2023/*.zip"
+  raw_zip_glob: "**/*.zip"
+read:
+  chunk_rows: 200_000
+  # Map raw CSV column names -> canonical names (see data_contracts/raw_schema.md)
+  raw_column_map:
+    MMSI: MMSI
+    LON: LON
+    LAT: LAT
+    longitude: LON
+    latitude: LAT
+    SOG: SOG
+    sog: SOG
+    COG: COG
+    cog: COG
+    BaseDateTime: TIMESTAMP
+    time: TIMESTAMP
+    Heading: HEADING
+    heading: HEADING
+    VesselType: VESSEL_TYPE
+    Status: STATUS
+    Length: LENGTH
+    Width: WIDTH
+    Draft: DRAFT
+    Cargo: CARGO
+    TransceiverClass: TRANSCEIVER_CLASS
+    VesselName: VESSEL_NAME
+    IMO: IMO
+    CallSign: CALL_SIGN
+  # Alternate names tried if primary missing (first match wins per target)
+  raw_column_aliases:
+    LON: [lon, Longitude, LNG, lng, LON]
+    LAT: [lat, Latitude]
+    SOG: [Speed over ground, SOG_knots]
+    COG: [Course over ground, COG_deg]
+    TIMESTAMP: [timestamp, BaseDateTime, Time, datetime]
+    MMSI: [mmsi]
+    HEADING: [heading, Heading, true_heading]
+    VESSEL_TYPE: [VesselType, vessel_type, ShipType]
+    STATUS: [Status, NavigationalStatus]
+    LENGTH: [Length, length]
+    WIDTH: [Width, width, Beam]
+    DRAFT: [Draft, draft]
+    CARGO: [Cargo, cargo]
+    TRANSCEIVER_CLASS: [TransceiverClass, transceiver_class]
+    VESSEL_NAME: [VesselName, vessel_name]
+    IMO: [IMO, imo]
+    CALL_SIGN: [CallSign, call_sign, Callsign]
+date_range:
+  date_start: null
+  date_end: null

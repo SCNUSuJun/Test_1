@@ -1,0 +1,22 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store
+.env
+outputs/
+# Raw AIS ZIPs / local data mirror (never push multi‑GB data)
+/datasets/
+# Review export artifact (regenerate locally)
+rstpm_project_for_ai_review.zip
+# Stage outputs (reproducible from pipeline)
+/artifacts/
+*.parquet
+!tests/fixtures/**/*.parquet

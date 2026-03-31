@@ -1,0 +1,18 @@
+# Round 3: per-cluster RSTPM / GRU training
+training:
+  batch_size: 128
+  max_epochs: 50
+  learning_rate: 0.001
+  weight_decay: 0.0
+  early_stopping_patience: 8
+  device: cpu
+  num_workers: 0
+  seed: 42
+  # Best checkpoint tracked on validation loss
+  save_last: true
+
+hyperparam_search:
+  batch_sizes: [32, 64, 128]
+  hidden_sizes: [48, 64, 96]
+  # window_length must match datasets manifest; search only if datasets rebuilt per length
+  window_lengths: []

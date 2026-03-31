@@ -1,0 +1,12 @@
+enabled: true
+online:
+  top_k_clusters: 3
+  default_horizon: 6
+  matcher_max_points_feature: 500
+  # Optional JSON from scripts/09_build_channel_graph.py (relative paths resolved from project root)
+  channel_graph_path: ""
+  fork_proximity_threshold_deg: 0.02
+  multifork:
+    w_prior: 1.0
+    w_geom: 0.01
+notes: "Online buffer, DTW matcher, rolling RSTPM, optional multifork routing (Round 3)"

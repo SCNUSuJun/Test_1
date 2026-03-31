@@ -1,0 +1,8 @@
+# Global defaults (Round 1)
+project_name: rstpm
+logging:
+  level: INFO
+paths:
+  # Artifact root; region/date subpaths defined in data_contracts/artifact_spec.md
+  artifacts_root: artifacts
+  outputs_logs: outputs/logs

@@ -1,0 +1,40 @@
+# Quality filters (point-level)
+quality:
+  lon_min: -180.0
+  lon_max: 180.0
+  lat_min: -90.0
+  lat_max: 90.0
+  sog_min_knots: 0.0
+  sog_max_knots: 80.0
+  # COG valid [0, 360); 360.0 treated as invalid in field_cleaning
+  cog_min_deg: 0.0
+  cog_max_deg: 360.0
+  # Drop exact duplicate rows (same MMSI, timestamp, lon, lat)
+  drop_duplicate_points: true
+  # If timestamps non-increasing within MMSI, drop offending rows
+  drop_time_regressions: true
+  # Jump filter: max plausible speed knots between consecutive points (same MMSI)
+  max_jump_speed_knots: 80.0
+
+# Cargo (70–79) and tanker (80–89) retention (MarineCadastre VesselType)
+vessel_filters:
+  enabled: true
+  canonical_column: VESSEL_TYPE
+  allowed_type_ranges:
+    - [70, 79]
+    - [80, 89]
+
+# Stay / anchorage removal (paper example: 30 minutes)
+stay:
+  speed_max_knots: 0.5
+  min_duration_seconds: 1800
+  max_radius_meters: 100.0
+
+# Voyage segmentation
+voyages:
+  gap_seconds: 3600
+  min_points_per_voyage: 5
+
+# Resampling along each voyage (MarineCadastre ~1 min reporting baseline)
+resample:
+  interval_seconds: 60
