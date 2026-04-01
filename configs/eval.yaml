@@ -1,4 +1,42 @@
-enabled: true
+# 评估与数据集时序划分（RSTPM_正式方案报告 §4.9、§20）
 eval:
+  enabled: true
   device: cpu
-notes: "Trajectory metrics, GRU baseline comparison (Round 3)"
+  train_test_split_strategy: annual
+  train_year: 2023
+  val_year_months:
+    - "2024-01"
+    - "2024-02"
+    - "2024-03"
+    - "2024-04"
+    - "2024-05"
+    - "2024-06"
+    - "2024-07"
+    - "2024-08"
+    - "2024-09"
+  test_year_months:
+    - "2024-10"
+    - "2024-11"
+    - "2024-12"
+  metrics:
+    position: haversine_km
+    speed: mae_knots
+    heading: circular_mae_deg
+  baseline_models:
+    - gru
+  eval_horizons:
+    - 5
+    - 10
+    - 15
+    - 20
+    - 25
+    - 30
+  report_format:
+    - json
+    - csv
+  # 合并管线产物写入 datasets/scalers/model_bundles 时使用的分区目录名
+  artifacts:
+    static_partition: static
+  # CDDTW 仅使用该日历年内的轨迹点建簇（§20.3）
+  clustering:
+    train_year_only: 2023

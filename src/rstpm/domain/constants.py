@@ -31,10 +31,13 @@ CANONICAL_STATE_COLUMNS = (COL_LON, COL_LAT, COL_SOG, COL_COG)
 # --- AIS invalid encodings (do not treat as real angles) ---
 INVALID_HEADING_AIS = 511
 INVALID_COG_AIS = 360.0
+# MarineCadastre / ITU-R: 102.3 kn denotes SOG not available
+INVALID_SOG_AIS = 102.3
 
 # --- Optional validity flags (set by field_cleaning) ---
 COL_COG_VALID = "COG_valid"
 COL_HEADING_VALID = "HEADING_valid"
+COL_SOG_VALID = "SOG_valid"
 
 REQUIRED_NORMALIZED_COLUMNS = (
     COL_MMSI,

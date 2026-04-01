@@ -18,6 +18,8 @@ CONFIG_FILES_ROUND1 = (
     "training.yaml",
     "inference.yaml",
     "eval.yaml",
+    "pipeline/offline_full.yaml",
+    "pipeline/online_service.yaml",
 )
 
 

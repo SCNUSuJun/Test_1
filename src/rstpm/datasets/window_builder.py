@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Mapping
 
 import numpy as np
@@ -50,6 +51,70 @@ def split_voyage_ids(
     train_ids = set(ids[:n_tr])
     val_ids = set(ids[n_tr : n_tr + n_va])
     test_ids = set(ids[n_tr + n_va :])
+    return train_ids, val_ids, test_ids
+
+
+def _voyage_anchor_month_str(df: pd.DataFrame, voyage_id: Any) -> str | None:
+    """First timestamp of voyage as ``YYYY-MM`` (UTC-naive)."""
+    sub = df[df[C.COL_VOYAGE_ID] == voyage_id]
+    if sub.empty:
+        return None
+    ts = sub[C.COL_TIMESTAMP].min()
+    if pd.isna(ts):
+        return None
+    if isinstance(ts, pd.Timestamp):
+        return ts.strftime("%Y-%m")
+    if isinstance(ts, datetime):
+        return ts.strftime("%Y-%m")
+    t = pd.to_datetime(ts)
+    return t.strftime("%Y-%m")
+
+
+def split_voyage_ids_by_eval_config(
+    df: pd.DataFrame,
+    voyage_ids: list[Any],
+    cfg: Mapping[str, Any],
+) -> tuple[set[Any], set[Any], set[Any]]:
+    """
+    Split voyages by calendar rule (正式方案 §20.1 ``train_test_split_strategy: annual``).
+
+    Each voyage is assigned from its **first point** timestamp month.
+    """
+    ev = cfg.get("eval") or {}
+    strategy = str(ev.get("train_test_split_strategy", "random_fractions"))
+    if strategy != "annual":
+        dcfg = dict(cfg.get("dataset") or {})
+        seed = int(dcfg.get("random_seed", 42))
+        return split_voyage_ids(voyage_ids, dcfg, seed)
+
+    train_y = int(ev.get("train_year", 2023))
+    val_months = set(str(m) for m in (ev.get("val_year_months") or []))
+    test_months = set(str(m) for m in (ev.get("test_year_months") or []))
+
+    train_ids: set[Any] = set()
+    val_ids: set[Any] = set()
+    test_ids: set[Any] = set()
+    unknown: set[Any] = set()
+
+    for vid in dict.fromkeys(voyage_ids):
+        ym = _voyage_anchor_month_str(df, vid)
+        if ym is None:
+            unknown.add(vid)
+            continue
+        y = int(ym.split("-")[0])
+        if y == train_y:
+            train_ids.add(vid)
+        elif ym in test_months:
+            test_ids.add(vid)
+        elif ym in val_months:
+            val_ids.add(vid)
+        else:
+            unknown.add(vid)
+
+    if unknown:
+        # Default: exclude from train to avoid leakage; put small leftovers in val for visibility
+        val_ids |= unknown
+
     return train_ids, val_ids, test_ids
 
 

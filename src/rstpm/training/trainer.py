@@ -70,6 +70,8 @@ def _json_safe_feature_library_row(
         ArtifactKind.FEATURE_TRAJECTORIES, region_id, partition, "library.parquet"
     )
     if not path.is_file():
+        path = store.region_level_path(ArtifactKind.FEATURE_TRAJECTORIES, region_id, "library.parquet")
+    if not path.is_file():
         return None
     lib = pd.read_parquet(path)
     if "cluster_id" not in lib.columns or lib.empty:

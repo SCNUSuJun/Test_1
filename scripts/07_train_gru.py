@@ -12,6 +12,7 @@ from rstpm.pipelines.offline_pipeline import artifact_store
 from rstpm.training.trainer import train_all_clusters, train_one_cluster
 from rstpm.utils.io_utils import load_merged_config, project_root_from_path
 from rstpm.utils.logging_utils import logging_level_from_config, setup_logging
+from rstpm.io.artifact_layout import static_artifact_partition
 from rstpm.utils.time_utils import date_to_dataframe_partition_str, parse_iso_date
 
 
@@ -19,7 +20,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Train GRU baseline per cluster.")
     parser.add_argument("--config", type=Path, default=Path("configs"))
     parser.add_argument("--region_id", type=str, required=True)
-    parser.add_argument("--date", type=str, required=True)
+    parser.add_argument("--date", type=str, default=None)
+    parser.add_argument("--partition", type=str, default=None)
     parser.add_argument("--cluster_id", type=int, default=None)
     parser.add_argument("--all_clusters", action="store_true")
     parser.add_argument("--project_root", type=Path, default=None)
@@ -29,8 +31,12 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_merged_config(args.config.resolve())
     setup_logging(logging_level_from_config(cfg))
 
-    day = parse_iso_date(args.date)
-    part = date_to_dataframe_partition_str(day)
+    if args.partition:
+        part = args.partition
+    elif args.date:
+        part = date_to_dataframe_partition_str(parse_iso_date(args.date))
+    else:
+        part = static_artifact_partition(cfg)
     store = artifact_store(project_root, cfg)
 
     reg_name = "registry_gru.json"

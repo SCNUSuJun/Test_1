@@ -25,9 +25,14 @@ def filter_lat_lon_bounds(df: pd.DataFrame, qcfg: Mapping[str, Any]) -> pd.DataF
 
 
 def filter_sog_bounds(df: pd.DataFrame, qcfg: Mapping[str, Any]) -> pd.DataFrame:
-    """Keep rows with SOG within [sog_min_knots, sog_max_knots]."""
+    """
+    Keep rows with SOG within [sog_min_knots, sog_max_knots], or SOG unknown (NaN).
+
+    Matches 正式方案 §8.2: do not treat missing SOG as out-of-range after sentinel cleaning.
+    """
     sog = df[C.COL_SOG]
-    mask = (sog >= qcfg["sog_min_knots"]) & (sog <= qcfg["sog_max_knots"])
+    in_range = (sog >= qcfg["sog_min_knots"]) & (sog <= qcfg["sog_max_knots"])
+    mask = sog.isna() | in_range
     return df.loc[mask].copy()
 
 

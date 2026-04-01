@@ -15,6 +15,17 @@ from rstpm.datasets.scalers import ClusterScaler
 from rstpm.domain import constants as C
 from rstpm.domain.enums import ArtifactKind
 from rstpm.io.artifact_store import ArtifactStore
+
+
+def _read_feature_library_df(store: ArtifactStore, region_id: str, partition: str) -> pd.DataFrame:
+    """Prefer dated partition; fall back to region-level ``library.parquet`` (CDDTW 合并产物)."""
+    p_part = store.parquet_path(ArtifactKind.FEATURE_TRAJECTORIES, region_id, partition, "library.parquet")
+    if p_part.is_file():
+        return pd.read_parquet(p_part)
+    p_reg = store.region_level_path(ArtifactKind.FEATURE_TRAJECTORIES, region_id, "library.parquet")
+    return pd.read_parquet(p_reg)
+
+
 def _dtw_weights_from_cfg(cfg: Mapping[str, Any]) -> npt.NDArray[np.float64]:
     w = (cfg.get("clustering") or {}).get("dtw") or {}
     fw = w.get("feature_weights") or {}
@@ -41,9 +52,7 @@ def build_feature_trajectory_by_cluster(
 
     Uses first row per ``cluster_id`` and ``representative_voyage_id``.
     """
-    lib = store.read_parquet(
-        ArtifactKind.FEATURE_TRAJECTORIES, region_id, partition, "library.parquet"
-    )
+    lib = _read_feature_library_df(store, region_id, partition)
     out: dict[int, npt.NDArray[np.float64]] = {}
     for cid in sorted(lib["cluster_id"].unique()):
         if int(cid) < 0:

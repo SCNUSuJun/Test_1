@@ -25,6 +25,7 @@ from rstpm.clustering.dbscan_od import (
 from rstpm.clustering.dtw_improved import trajectory_array_from_df
 from rstpm.clustering.feature_trajectory import select_feature_trajectory
 from rstpm.clustering.metrics import build_eval_report, evaluate_cluster_compactness
+from rstpm.io.artifact_layout import MERGED_RESAMPLED_FILENAME, clustering_train_year
 from rstpm.utils.time_utils import date_to_dataframe_partition_str
 
 logger = logging.getLogger(__name__)
@@ -271,6 +272,64 @@ def write_cddtw_artifacts(
             result.scan_report, ArtifactKind.CLUSTER_EVAL, region_id, part, "od_scan.parquet"
         )
     return paths
+
+
+def write_cddtw_artifacts_region_level(
+    store: ArtifactStore,
+    region_id: str,
+    result: CDDTWResult,
+) -> dict[str, Path]:
+    """
+    Persist CDDTW under ``{kind}/{region_id}/`` (正式方案 §5.3: 无日期分区的簇库).
+    """
+    paths: dict[str, Path] = {}
+    paths["assignments"] = store.write_region_level_parquet(
+        result.assignments, ArtifactKind.CLUSTERS, region_id, "assignments.parquet"
+    )
+    store.write_region_level_json(
+        {"rows": len(result.assignments), "layout": "region_level"},
+        ArtifactKind.CLUSTERS,
+        region_id,
+        "manifest.json",
+    )
+    paths["features"] = store.write_region_level_parquet(
+        result.feature_library, ArtifactKind.FEATURE_TRAJECTORIES, region_id, "library.parquet"
+    )
+    store.write_region_level_json(
+        {"rows": len(result.feature_library), "layout": "region_level"},
+        ArtifactKind.FEATURE_TRAJECTORIES,
+        region_id,
+        "manifest.json",
+    )
+    paths["eval"] = store.write_region_level_json(
+        result.eval_report, ArtifactKind.CLUSTER_EVAL, region_id, "report.json"
+    )
+    if result.scan_report is not None and not result.scan_report.empty:
+        paths["scan"] = store.write_region_level_parquet(
+            result.scan_report, ArtifactKind.CLUSTER_EVAL, region_id, "od_scan.parquet"
+        )
+    return paths
+
+
+def filter_resampled_for_clustering_train_year(df: pd.DataFrame, cfg: Mapping[str, Any]) -> pd.DataFrame:
+    """
+    Keep only voyages that have at least one point in ``clustering_train_year`` (正式方案 §20.3).
+    """
+    year = clustering_train_year(cfg)
+    ts = pd.to_datetime(df[C.COL_TIMESTAMP], utc=False)
+    in_year = ts.dt.year == year
+    if not bool(in_year.any()):
+        logger.warning("No rows in clustering train year %s; returning empty filter.", year)
+        return df.iloc[0:0].copy()
+    vids = df.loc[in_year, C.COL_VOYAGE_ID].unique()
+    return df[df[C.COL_VOYAGE_ID].isin(vids)].copy()
+
+
+def load_resampled_merged(store: ArtifactStore, region_id: str) -> pd.DataFrame:
+    """Load ``all_voyages.parquet`` (跨日合并重采样轨迹)."""
+    return store.read_region_level_parquet(
+        ArtifactKind.RESAMPLED_TRAJECTORIES, region_id, MERGED_RESAMPLED_FILENAME
+    )
 
 
 def load_resampled_day(

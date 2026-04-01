@@ -19,3 +19,5 @@ class ArtifactKind(str, Enum):
     # Round 3: per-cluster checkpoints + registry + evaluation artifacts
     MODEL_BUNDLES = "model_bundles"
     EVAL_REPORTS = "eval_reports"
+    # Central registry index (正式方案 §5.3; per-region file)
+    MODEL_REGISTRY = "model_registry"

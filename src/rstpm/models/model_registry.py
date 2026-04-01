@@ -89,7 +89,10 @@ class ModelRegistry:
         day_partition: str,
         filename: str = "registry.json",
     ) -> Path:
-        return store.partition_dir(ArtifactKind.MODEL_BUNDLES, region_id, day_partition) / filename
+        # 正式方案 §5.3: artifacts/model_registry/{region_id}/registry.json
+        # day_partition kept for API compatibility; registry is region-scoped.
+        _ = day_partition
+        return store.artifacts_root / ArtifactKind.MODEL_REGISTRY.value / region_id / filename
 
 
 def resolve_artifact_path(project_root: Path, rel: str) -> Path:

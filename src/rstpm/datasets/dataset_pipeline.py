@@ -15,9 +15,11 @@ from rstpm.domain.enums import ArtifactKind
 from rstpm.io.artifact_store import ArtifactStore
 from rstpm.datasets.indexes import build_window_index_table, reindex_windows_sequential
 from rstpm.datasets.scalers import ClusterScaler, fit_scalers_per_cluster
+from rstpm.clustering.cddtw_pipeline import load_resampled_merged
+from rstpm.io.artifact_layout import static_artifact_partition
 from rstpm.datasets.window_builder import (
     build_windows_for_cluster_voyages_with_meta,
-    split_voyage_ids,
+    split_voyage_ids_by_eval_config,
 )
 from rstpm.utils.time_utils import date_to_dataframe_partition_str
 
@@ -49,7 +51,33 @@ def build_datasets_from_artifacts(
     part = date_to_dataframe_partition_str(day)
     assign = store.read_parquet(ArtifactKind.CLUSTERS, region_id, part, "assignments.parquet")
     df = store.read_parquet(ArtifactKind.RESAMPLED_TRAJECTORIES, region_id, part, "resampled.parquet")
+    return _build_datasets_core(store, region_id, part, assign, df, cfg, random_seed)
 
+
+def build_datasets_from_merged_artifacts(
+    store: ArtifactStore,
+    region_id: str,
+    cfg: Mapping[str, Any],
+    random_seed: int | None = None,
+) -> DatasetBuildResult:
+    """
+    Use region-level ``assignments.parquet`` + ``all_voyages.parquet`` (正式方案 §5.3, §20.1).
+    """
+    assign = store.read_region_level_parquet(ArtifactKind.CLUSTERS, region_id, "assignments.parquet")
+    df = load_resampled_merged(store, region_id)
+    part = static_artifact_partition(cfg)
+    return _build_datasets_core(store, region_id, part, assign, df, cfg, random_seed)
+
+
+def _build_datasets_core(
+    store: ArtifactStore,
+    region_id: str,
+    part: str,
+    assign: pd.DataFrame,
+    df: pd.DataFrame,
+    cfg: Mapping[str, Any],
+    random_seed: int | None = None,
+) -> DatasetBuildResult:
     dcfg = _dataset_cfg(cfg)
     if random_seed is None:
         random_seed = int(dcfg.get("random_seed", 42))
@@ -65,7 +93,7 @@ def build_datasets_from_artifacts(
     for cid in cluster_ids:
         sub_a = assign[assign[C.COL_CLUSTER_ID] == cid]
         vids_all = sub_a[C.COL_VOYAGE_ID].tolist()
-        train_s, val_s, test_s = split_voyage_ids(vids_all, dcfg, random_seed + cid)
+        train_s, val_s, test_s = split_voyage_ids_by_eval_config(df, vids_all, cfg)
 
         def collect_flat(vid_set: set[Any]) -> np.ndarray:
             rows: list[np.ndarray] = []

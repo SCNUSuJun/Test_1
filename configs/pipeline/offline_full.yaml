@@ -1,0 +1,10 @@
+# 离线全链路编排参数（正式方案 §3.2；脚本组合与日期范围约定）
+pipeline:
+  offline_full:
+    description: >
+      00 健康扫描（可选）→ 01 区域切片 → 02 预处理 → 03 跨日航次与 all_voyages
+      → 04 CDDTW（训练年）→ 05 数据集 → 06/07 训练 → 08 评估
+    region_slice_date_start: "2023-01-01"
+    region_slice_date_end: "2024-12-31"
+    voyage_merge_date_start: "2023-01-01"
+    voyage_merge_date_end: "2024-12-31"

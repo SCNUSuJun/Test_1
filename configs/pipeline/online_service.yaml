@@ -1,0 +1,5 @@
+# 在线服务编排默认值（正式方案 §3.2；具体端口/传输由部署层实现）
+pipeline:
+  online_service:
+    default_resampled_source: merged
+    default_artifact_partition: static

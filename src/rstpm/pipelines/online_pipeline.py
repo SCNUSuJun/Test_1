@@ -9,38 +9,54 @@ from typing import Any, Iterator
 
 import pandas as pd
 
-from rstpm.clustering.cddtw_pipeline import load_resampled_day
+from rstpm.clustering.cddtw_pipeline import load_resampled_day, load_resampled_merged
 from rstpm.domain.enums import ArtifactKind
 from rstpm.inference.service_core import OnlinePredictionService, PredictionResult, load_registry
+from rstpm.io.artifact_layout import static_artifact_partition
+from rstpm.io.artifact_store import ArtifactStore
 from rstpm.pipelines.offline_pipeline import artifact_store
 from rstpm.utils.io_utils import resolve_path
 
 logger = logging.getLogger(__name__)
 
 
+def load_cluster_assignments_df(store: ArtifactStore, region_id: str, partition: str) -> pd.DataFrame:
+    ap = store.parquet_path(ArtifactKind.CLUSTERS, region_id, partition, "assignments.parquet")
+    if ap.is_file():
+        return pd.read_parquet(ap)
+    ap2 = store.region_level_path(ArtifactKind.CLUSTERS, region_id, "assignments.parquet")
+    return pd.read_parquet(ap2) if ap2.is_file() else pd.DataFrame()
+
+
 def run_online_replay(
     project_root: Path,
     cfg: dict[str, Any],
     region_id: str,
-    day_str: str,
+    day_str: str | None,
     replay_df: pd.DataFrame,
     horizon: int = 6,
+    *,
+    resampled_source: str = "merged",
+    artifact_partition: str | None = None,
 ) -> list[PredictionResult]:
     """
     ``replay_df`` must contain MMSI, TIMESTAMP, LON, LAT, SOG, COG (normalized names).
 
-    Loads optional multifork ``channel_graph`` JSON and cluster ``assignments.parquet`` for the
-    same partition as the registry, then injects them into ``OnlinePredictionService`` (Round 3
-    routing closure).
-
-    Returns list of ``PredictionResult`` (only when buffer filled).
+    ``resampled_source``: ``merged`` loads ``all_voyages.parquet`` + ``artifact_partition`` static;
+    ``daily`` uses ``day_str`` dated partition.
     """
     from rstpm.utils.time_utils import date_to_dataframe_partition_str, parse_iso_date
 
-    day = parse_iso_date(day_str)
-    part = date_to_dataframe_partition_str(day)
     store = artifact_store(project_root, cfg)
-    resampled = load_resampled_day(store, region_id, day)
+    if resampled_source == "merged":
+        resampled = load_resampled_merged(store, region_id)
+        part = artifact_partition or static_artifact_partition(cfg)
+    else:
+        if not day_str:
+            raise ValueError("day_str is required when resampled_source=daily")
+        day = parse_iso_date(day_str)
+        part = artifact_partition or date_to_dataframe_partition_str(day)
+        resampled = load_resampled_day(store, region_id, day)
     reg = load_registry(project_root, cfg, store, region_id, part)
 
     on = (cfg.get("inference") or {}).get("online") or {}
@@ -53,8 +69,7 @@ def run_online_replay(
         else:
             logger.warning("channel_graph_path set but file missing: %s", pth)
 
-    ap = store.parquet_path(ArtifactKind.CLUSTERS, region_id, part, "assignments.parquet")
-    assignments_df = pd.read_parquet(ap) if ap.is_file() else pd.DataFrame()
+    assignments_df = load_cluster_assignments_df(store, region_id, part)
 
     svc = OnlinePredictionService(
         project_root,

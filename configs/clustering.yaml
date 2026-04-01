@@ -21,9 +21,8 @@ dtw:
     sog: 0.01
     cog: 0.01
 
-# Intra-coarse refinement: precomputed distance matrix + agglomerative cut
+# Intra-coarse refinement: 全对全改进 DTW + 距离分位数阈值 + 连通分量细分（正式方案 §10.5）
 refinement:
-  linkage: average
   distance_threshold: null  # if null, derive from quantile of pairwise distances
   distance_quantile: 0.35
 

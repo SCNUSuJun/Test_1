@@ -59,7 +59,8 @@ def test_train_one_cluster_writes_checkpoint_and_registry(tmp_path: Path) -> Non
     train_one_cluster(tmp_path, cfg, store, "demo", "2020-01-01", 0, "rstpm_lstm")
     mb = store.partition_dir(ArtifactKind.MODEL_BUNDLES, "demo", "2020-01-01")
     assert (mb / "cluster_0_rstpm_best.pt").is_file()
-    reg = ModelRegistry.load(mb / "registry.json")
+    reg_path = store.artifacts_root / ArtifactKind.MODEL_REGISTRY.value / "demo" / "registry.json"
+    reg = ModelRegistry.load(reg_path)
     ent = reg.get(0)
     assert ent is not None
     assert ent.window_length == 5
